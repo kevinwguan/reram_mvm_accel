@@ -632,10 +632,41 @@ cosim/
   Makefile           -- cocotb build (Icarus Verilog)
 ```
 
-**Key tests in `test_mvm_wb.py`**:
-- `test_mvm_golden` -- Full MVM with replay-based golden comparison
-- `test_mvm_nonzero` -- Smoke test (output is non-zero)
-- `test_uart_write` -- Verify UART writes reach DFFRAM correctly
+**MVM stress tests in `test_mvm_wb.py`** (6 input patterns + 1 UART test):
+
+| Test | Input Pattern | Description |
+|------|--------------|-------------|
+| `test_mvm_golden` | `[0x01,0x02,..]` ascending | Sequential byte pattern |
+| `test_mvm_all_ones` | `0xFF` x 32 bytes | Every WL active, maximum current |
+| `test_mvm_all_zeros` | `0x00` x 32 bytes | No WL active, verify zero output |
+| `test_mvm_random` | Random bytes (seed=123) | Uniform random input vector |
+| `test_mvm_single_bit` | 1 bit set per word | Sparse activation |
+| `test_mvm_alternating` | `0xAA`/`0x55` checkerboard | Alternating bit pattern |
+| `test_uart_write` | `[0xAA,0x55,0x12,0x34]` | UART-to-DFFRAM write path |
+
+Each MVM test uses replay-based golden verification: the analog bridge logs all 1024 `reading_result` values, replays the controller's accumulation logic, and compares all 16 output words against DFFRAM contents. Each test uses a different random 256x64 conductance matrix.
+
+**Sample outputs** (golden vs DFFRAM, all exact match):
+
+```
+[sequential]  Golden: 0x140e1212 0x11111112 0x14161313 ... 0x11131115 0x12151413
+              DFFRAM: 0x140e1212 0x11111112 0x14161313 ... 0x11131115 0x12151413
+
+[all-ones]    Golden: 0x5b5d5654 0x56565d59 0x5d58535d ... 0x55535857 0x545c5c58
+              DFFRAM: 0x5b5d5654 0x56565d59 0x5d58535d ... 0x55535857 0x545c5c58
+
+[all-zeros]   Golden: 0x00000000 0x00000000 0x00000000 ... 0x00000000 0x00000000
+              DFFRAM: 0x00000000 0x00000000 0x00000000 ... 0x00000000 0x00000000
+
+[random]      Golden: 0x201e2021 0x24201f25 0x201e2425 ... 0x22241d1e 0x19222120
+              DFFRAM: 0x201e2021 0x24201f25 0x201e2425 ... 0x22241d1e 0x19222120
+
+[single-bit]  Golden: 0x00000000 x 16  (current below ADC threshold)
+              DFFRAM: 0x00000000 x 16
+
+[alternating] Golden: 0x24252924 0x25252522 0x25242125 ... 0x27232323 0x20212322
+              DFFRAM: 0x24252924 0x25252522 0x25242125 ... 0x27232323 0x20212322
+```
 
 **Behavioral model** (`CrossbarModel`):
 - Accepts `wl_dacs[0:7]`, `subset_row`, `subset_col`

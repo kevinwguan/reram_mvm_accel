@@ -176,6 +176,9 @@ async def run_mvm_golden(dut, xbar: CrossbarModel, input_words: list[list[int]],
             val = 0
         actual.append(val)
 
+    cocotb.log.info(f"[{label}] Replay golden: {[hex(w) for w in expected]}")
+    cocotb.log.info(f"[{label}] DFFRAM actual: {[hex(w) for w in actual]}")
+
     mismatches = 0
     for i, (exp, act) in enumerate(zip(expected, actual)):
         if exp != act:
