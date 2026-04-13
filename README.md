@@ -697,6 +697,111 @@ Verilog testbenches for isolated controller verification:
 - `tb_read.v` / `tb_write.v` -- Single-cell operations
 - `tb_FORMing.v` -- Forming/conditioning sequence
 
+## Analog Sub-Block Regression Tests (spice/tests/)
+
+Automated regression suite for all analog blocks, covering both pre-layout (schematic) and post-layout (RCX parasitic-extracted) netlists. 27 testbenches, 600+ measurements, 29/29 MVM specs passing.
+
+### Running Tests
+
+```bash
+cd spice/tests
+
+python3 run_tests.py                          # Check all tests against golden.json
+python3 run_tests.py --check-specs --report   # Also check MVM spec compliance
+python3 run_tests.py --use-cache              # Skip unchanged sims (SHA-256 file hashing)
+python3 run_tests.py --bless                  # Update golden.json after intentional changes
+python3 run_tests.py --filter dac             # Run only tests matching substring
+python3 run_tests.py --exclude _rcx           # Skip RCX tests (faster)
+python3 run_tests.py --timeout 900            # Increase per-test timeout (bimux RCX needs ~600s)
+
+python3 compare_rcx_delta.py --report         # Source vs RCX measurement comparison
+```
+
+### Testbenches
+
+#### Source (pre-layout schematic, 13 tests)
+
+| Testbench | Block | Type | Measurements | Key Specs |
+|-----------|-------|------|-------------|-----------|
+| `tb_opamp.sp` | opamp | DC sweep | 5 | Follower error < 50 mV at 1.0V, 2.0V |
+| `tb_opamp_settle.sp` | opamp | Transient | 3 | 1% settling < 100 ns into 100 pF |
+| `tb_opamp_sky130.sp` | opamp_sky130 | DC sweep | 5 | 1.8V follower error < 50 mV at 0.6V |
+| `tb_opamp_adc.sp` | opamp_adc | DC sweep | 8 | Trip offset < 30 mV, swing > 2.5V |
+| `tb_dac_wl.sp` | dac_wl | 16-code stair | 25 | Code 4 = 1.6-1.8V, monotonic steps > 50 mV |
+| `tb_dac_bl.sp` | dac_bl | 16-code stair | 16 | Off state < 50 mV, max code 2.5-3.5V |
+| `tb_dac_sl.sp` | dac_sl | Toggle | 4 | Low < 50 mV, swing > 0.5V |
+| `tb_bimux_5bit.sp` | bimux_5bit | 32-code walk | 38 | Selection error < 50 mV |
+| `tb_bimux_5bit_ron.sp` | bimux_5bit | On-resistance | 5 | Ron < 5 kOhm |
+| `tb_tia.sp` | TIA | DC sweep | 16 | Gain >= 6 V/V, offset < 30 mV |
+| `tb_flash_adc_3bit.sp` | flash_adc_3bit | DC sweep | 17 | Comparator thresholds trip above 1.5V |
+| `tb_encoder.sp` | encoder | Truth table | 36 | Correct binary encoding for all 9 thermometer patterns |
+| `tb_tia_adc_chain.sp` | TIA+ADC+encoder | Composite | 42 | Code span >= 5, code 0 at 0.4V, code 7 at 0.8V |
+
+#### RCX (post-layout parasitic-extracted, 9 tests)
+
+Each `tb_*_rcx.sp` swaps the `.include` path from `spice/src/` to `rcx/<block>/base/mag/<block>_rcx.spice` and changes the instantiation to use the `_rcx` subcircuit name. Port ordering is identical across all pairs.
+
+| Testbench | RCX Netlist | Lines | Parasitic R | Parasitic C |
+|-----------|-------------|-------|-------------|-------------|
+| `tb_opamp_rcx.sp` | `opamp_rcx.spice` | 4,830 | 4,493 | 290 |
+| `tb_opamp_settle_rcx.sp` | `opamp_rcx.spice` | 4,830 | 4,493 | 290 |
+| `tb_dac_wl_rcx.sp` | `dac_wl_rcx.spice` | 21,155 | 20,418 | 579 |
+| `tb_dac_bl_rcx.sp` | `dac_bl_rcx.spice` | 21,212 | 20,480 | 574 |
+| `tb_dac_sl_rcx.sp` | `dac_sl_rcx.spice` | 4,307 | 4,164 | 97 |
+| `tb_bimux_5bit_rcx.sp` | `bimux_rcx.spice` | 183,074 | 168,081 | 11,726 |
+| `tb_bimux_5bit_ron_rcx.sp` | `bimux_rcx.spice` | 183,074 | 168,081 | 11,726 |
+| `tb_tia_rcx.sp` | `TIA_rcx.spice` | 49,053 | 43,953 | 3,446 |
+| `tb_flash_adc_3bit_rcx.sp` | `flash_adc_3bit_rcx.spice` | 93,047 | 86,182 | 4,835 |
+
+#### Chain Debug/Fix Variants (5 tests)
+
+| Testbench | Purpose |
+|-----------|---------|
+| `tb_chain_debug.sp` | Probes individual ADC comparator outputs at transition point |
+| `tb_chain_debug2.sp` | Probes encoder y/r outputs to isolate wiring bug |
+| `tb_chain_fixed.sp` | Reversed encoder wiring + vtop=1.10/vbot=0.82 -- all 8 codes visible |
+| `tb_tia_adc_chain_recentered.sp` | Re-centered vtop/vbot (without wiring fix) |
+| `tb_tia_adc_chain_sweep_vtop.sp` | Tightened ADC window exploration |
+
+### RCX Delta Summary
+
+129 measurements compared across 9 blocks. All blocks remain within spec post-layout.
+
+| Block | Key Delta | Impact |
+|-------|-----------|--------|
+| **Opamp** | < 0.3 mV DC, +3.7 ns settling (+4.3%) | Negligible |
+| **DAC WL** | Active codes < 10 mV, span improved +27 mV | Negligible |
+| **DAC BL** | Active codes < 10 mV | Negligible |
+| **DAC SL** | High output -36 mV (-1.4%) | Still 5x above swing spec |
+| **Bimux select** | Max error 0.97 -> 0.21 mV (improved) | Better than source |
+| **Bimux Ron** | +25 Ohm (+5.5%): 475 -> 501 Ohm | Still 10x under 5 kOhm spec |
+| **TIA** | Gain 8.78 -> 8.45 V/V (-3.8%) | Resolves all 8 codes with re-centered window |
+| **Flash ADC** | Output HIGH 2.07 -> 1.79 V (-13.6%) | Still above 1.50 V threshold |
+
+### Known Issues and Fixes
+
+#### Encoder Wiring Bug (critical, in top_full.sp)
+
+The ADC-to-encoder bit ordering is inverted. ADC `out7` (lowest threshold, trips first as input increases) connects to encoder `i_7_` (highest thermometer bit), but should connect to `i_0_`. This causes the TIA-ADC-encoder chain to only produce code 0 and code 7 with no intermediate codes.
+
+**Fix:** Reverse the 8-bit connection in `top_full.sp`:
+```spice
+* Before (broken):  XENC en adc_o0 adc_o1 adc_o2 adc_o3 adc_o4 adc_o5 adc_o6 adc_o7
+* After (fixed):    XENC en adc_o7 adc_o6 adc_o5 adc_o4 adc_o3 adc_o2 adc_o1 adc_o0
+```
+
+**Verified:** `tb_chain_fixed.sp` confirms all 8 codes resolve in a ~30 mV input window with ~4 mV/code steps.
+
+#### ADC Window Misalignment (high priority, top_full.sp)
+
+The original ADC references (vtop=1.61V, vbot=0.82V, center=1.215V) are misaligned with the TIA output center (0.607V). The comparator input pair (`nfet_g5v0d10v5`, Vt~0.65V) requires inputs above ~0.8V, so vbot cannot be lowered.
+
+**Fix:** Set vtop=1.10V, keep vbot=0.82V. This narrows the ADC window to 0.28V (tap spacing = 35 mV) centered closer to the TIA output range. With the encoder wiring fix, all 8 ADC codes are visible.
+
+#### Comparator Offset Compensation (low priority)
+
+The `opamp_adc` comparator has a systematic -24.4 mV offset from structural diff-pair asymmetry. This can be compensated by shifting vtop/vbot up by 24 mV (vtop=1.124, vbot=0.844).
+
 ## Build Commands
 
 All commands run from the repo root:
@@ -742,6 +847,21 @@ cosim/
   cosim_top.v                -- Simulation wrapper
   test_mvm_wb.py             -- MVM functional tests
   reram_models.py            -- Behavioral analog models
+
+spice/
+  src/                        -- Source (schematic) SPICE netlists
+    opamp.sp, dacv3.sp, bimux.sp, tia_adc_v7.sp, top_full.sp
+  tests/                      -- Regression test suite (27 testbenches)
+    run_tests.py              -- Test runner (golden check + spec compliance)
+    compare_rcx_delta.py      -- Source vs RCX delta comparison
+    golden.json               -- Baseline measurements
+    specs.json                -- MVM spec limits (29 specs)
+    sim_cache.json            -- Result cache (SHA-256 hashed)
+    tb_*.sp                   -- Testbenches (source, RCX, chain variants)
+
+rcx/                          -- Post-layout RC-extracted netlists (from Magic ext2spice)
+  opamp/, dac_wl/, dac_bl/, dac_sl/, bimux/, bimux_wl/,
+  TIA/, flash_adc_3bit/, sw_bidir/
 
 openlane/
   user_proj_example/          -- Macro hardening config
