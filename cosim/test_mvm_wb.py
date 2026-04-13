@@ -2,21 +2,41 @@
 #
 # DUT: cosim_top (wishbone_slave + DFFRAM128x32 + uart_module + encoder)
 # Analog: CrossbarModel computes reading_result reactively from WL DACs.
-# Verification: replay-based golden -- logs every reading_result the bridge
-#   drives, replays through the same accumulation logic, compares to DFFRAM.
+# Verification: numpy_golden_mvm computes the expected DFFRAM contents from
+#   (G, input_words) alone, independent of the DUT. Compared bit-accurately
+#   to RAM[0x10..0x1F] -- a mismatch points unambiguously at controller RTL.
+#
+# Bridge timing note: the analog bridge runs at RisingEdge(clk). This places
+# reading_result writes at the posedge so the value commits before the next
+# negedge's accumulator NBA reads it. Running at FallingEdge would introduce
+# a 1-cycle pipeline lag (the controller would see reading_result from the
+# previous cycle) and numpy golden would not match DFFRAM.
 
 from __future__ import annotations
+
+import os
 
 import numpy as np
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, Timer
+from cocotb.triggers import ClockCycles, RisingEdge, Timer
+from cocotb.utils import get_sim_time
 
+from golden import numpy_golden_mvm
 from reram_models import CrossbarModel
+from spice_bridge.sampler import digital_sampler
 
 CLKS_PER_BIT = 100
 BIT_PERIOD_NS = CLKS_PER_BIT * 10  # 1us per bit at 100 MHz
+
+# SPICE bridge: opt-in stimulus capture window after MVM trigger.
+# Default 20 us matches the existing bench_full_mvm.sp .tran budget; override
+# via env var SPICE_CAPTURE_NS for wider capture (e.g., for debug).
+SPICE_CAPTURE_NS = int(os.environ.get("SPICE_CAPTURE_NS", "50000"))
+# Set SPICE_NO_WAIT=1 to disable the wait-for-WL-activity gate (capture from
+# the trigger immediately, useful for diagnostics).
+SPICE_NO_WAIT = bool(os.environ.get("SPICE_NO_WAIT"))
 
 
 # Register addresses
@@ -51,38 +71,18 @@ async def uart_write_reg(dut, addr: int, data_bytes: list[int]) -> None:
         await Timer(BIT_PERIOD_NS * 10, unit="ns")
 
 
-# -- Logging analog bridge -----------------------------------------------------
+# -- Analog bridge -------------------------------------------------------------
 
-async def analog_bridge(dut, xbar: CrossbarModel, log: list | None = None) -> None:
-    """Drive reading_result reactively. Optionally log values at accumulation points.
+async def analog_bridge(dut, xbar: CrossbarModel) -> None:
+    """Drive thermo_adc0/1 reactively from the CrossbarModel.
 
-    The controller only accumulates reading_result when k_iter_start && sram_read_flag
-    && k < 4 (on negedge clk). We log only those cycles so the replay golden matches.
+    Produces 8-bit thermometer codes that the Verilog encoder converts to
+    3-bit binary per column. Runs at RisingEdge so the encoder output
+    commits before the controller's negedge accumulator NBA reads it.
     """
     while True:
-        await FallingEdge(dut.clk)
+        await RisingEdge(dut.clk)
 
-        # Log reading_result BEFORE updating it -- this is the value the
-        # controller's negedge accumulation just consumed.
-        if log is not None:
-            try:
-                k_start = int(dut.u_ctrl.k_iter_start.value)
-                sram_flag = int(dut.u_ctrl.sram_read_flag.value)
-                k_val = int(dut.u_ctrl.k.value)
-                i_val = int(dut.u_ctrl.i.value)
-                mvm_done = int(dut.u_ctrl.MVM_done.value)
-                old_rr = int(dut.reading_result.value)
-                if k_start and sram_flag and k_val < 4 and not mvm_done:
-                    log.append({
-                        "i": i_val,
-                        "subset_col": int(dut.subset_col.value),
-                        "adc1": old_rr & 0x7,
-                        "adc2": (old_rr >> 3) & 0x7,
-                    })
-            except ValueError:
-                pass
-
-        # Now compute and drive the new reading_result for the next cycle.
         wl_dacs = [
             int(dut.WL_DAC0.value), int(dut.WL_DAC1.value),
             int(dut.WL_DAC2.value), int(dut.WL_DAC3.value),
@@ -93,47 +93,11 @@ async def analog_bridge(dut, xbar: CrossbarModel, log: list | None = None) -> No
         subset_col = int(dut.subset_col.value)
 
         if any(d != 0 for d in wl_dacs):
-            result = xbar.compute(wl_dacs, subset_row, subset_col)
-            dut.reading_result.value = result
-
-
-# -- Replay golden -------------------------------------------------------------
-
-def replay_golden(bridge_log: list) -> list[int]:
-    """Replay logged reading_result values through the controller's accumulation.
-
-    The controller accumulates per column pair (i=0..31):
-      Even i: meantime_result[23:16] += adc1, [31:24] += adc2
-      Odd i:  meantime_result[7:0] += adc1, [15:8] += adc2
-    Then writes the 32-bit word to DFFRAM every 2 i iterations.
-
-    Group the log by subset_col to reconstruct per-column accumulation.
-    """
-    # Group by subset_col (= i in the controller loop)
-    col_accum = {}
-    for entry in bridge_log:
-        col = entry["subset_col"]
-        if col not in col_accum:
-            col_accum[col] = {"adc1": 0, "adc2": 0}
-        col_accum[col]["adc1"] += entry["adc1"]
-        col_accum[col]["adc2"] += entry["adc2"]
-
-    # Pack into 32-bit output words (even/odd i pairs)
-    outputs = []
-    for pair_idx in range(16):
-        i_even = pair_idx * 2
-        i_odd = pair_idx * 2 + 1
-
-        even = col_accum.get(i_even, {"adc1": 0, "adc2": 0})
-        odd = col_accum.get(i_odd, {"adc1": 0, "adc2": 0})
-
-        word = ((even["adc2"] & 0xFF) << 24) | \
-               ((even["adc1"] & 0xFF) << 16) | \
-               ((odd["adc2"] & 0xFF) << 8) | \
-               (odd["adc1"] & 0xFF)
-        outputs.append(word)
-
-    return outputs
+            thermo0, thermo1 = xbar.compute_thermometer(
+                wl_dacs, subset_row, subset_col,
+            )
+            dut.thermo_adc0.value = thermo0
+            dut.thermo_adc1.value = thermo1
 
 
 # -- Reset ---------------------------------------------------------------------
@@ -141,7 +105,8 @@ def replay_golden(bridge_log: list) -> list[int]:
 async def do_reset(dut) -> None:
     dut.reset_n.value = 1
     dut.i_Rx_Serial.value = 1
-    dut.reading_result.value = 0
+    dut.thermo_adc0.value = 0
+    dut.thermo_adc1.value = 0
     await ClockCycles(dut.clk, 2)
     dut.reset_n.value = 0
     await ClockCycles(dut.clk, 20)
@@ -153,9 +118,29 @@ async def do_reset(dut) -> None:
 
 async def run_mvm_golden(dut, xbar: CrossbarModel, input_words: list[list[int]],
                          label: str) -> None:
-    """Load input_words (8 x [b0,b1,b2,b3]), trigger MVM, verify via replay golden."""
-    bridge_log = []
-    cocotb.start_soon(analog_bridge(dut, xbar, log=bridge_log))
+    """Load input_words (8 x [b0,b1,b2,b3]), trigger MVM, verify DFFRAM
+    against the numpy golden computed from inputs alone."""
+    cocotb.start_soon(analog_bridge(dut, xbar))
+
+    # Optional SPICE stimulus capture: started here (before UART writes) so
+    # the wait-for-WL-activity gate fires whenever the controller actually
+    # drives the WL DACs -- which empirically happens DURING the last UART
+    # input writes, not after the MVM_OP0 trigger.
+    sampler_task = None
+    if os.environ.get("SPICE_CAPTURE"):
+        start_ns = int(get_sim_time(unit="ns"))
+        out_path = f"sim_build/spice_capture_{label}.json"
+        sampler_task = cocotb.start_soon(
+            digital_sampler(
+                dut, out_path, start_ns, SPICE_CAPTURE_NS,
+                wait_for_wl_activity=not SPICE_NO_WAIT,
+                wait_timeout_ns=2_500_000,
+            )
+        )
+        cocotb.log.info(
+            f"[{label}] SPICE_CAPTURE active: armed={start_ns} ns, "
+            f"window={SPICE_CAPTURE_NS} ns, wait={not SPICE_NO_WAIT} -> {out_path}"
+        )
 
     for addr, data in zip(ADDR_MVM_IN, input_words):
         await uart_write_reg(dut, addr, data)
@@ -165,9 +150,15 @@ async def run_mvm_golden(dut, xbar: CrossbarModel, input_words: list[list[int]],
 
     await Timer(BIT_PERIOD_NS * 2000, unit="ns")
 
-    cocotb.log.info(f"[{label}] Bridge logged {len(bridge_log)} values")
+    if sampler_task is not None:
+        await sampler_task
 
-    expected = replay_golden(bridge_log)
+    # Golden: computed from inputs alone (G + input_words), independent of
+    # the DUT. Any mismatch with DFFRAM points unambiguously at controller RTL.
+    expected = numpy_golden_mvm(
+        xbar.G, input_words, vwl=xbar.vwl, adc_full_scale=xbar.adc_full_scale,
+    )
+
     actual = []
     for i in range(16):
         try:
@@ -176,7 +167,7 @@ async def run_mvm_golden(dut, xbar: CrossbarModel, input_words: list[list[int]],
             val = 0
         actual.append(val)
 
-    cocotb.log.info(f"[{label}] Replay golden: {[hex(w) for w in expected]}")
+    cocotb.log.info(f"[{label}] Numpy golden:  {[hex(w) for w in expected]}")
     cocotb.log.info(f"[{label}] DFFRAM actual: {[hex(w) for w in actual]}")
 
     mismatches = 0
@@ -193,7 +184,7 @@ async def run_mvm_golden(dut, xbar: CrossbarModel, input_words: list[list[int]],
 
 @cocotb.test()
 async def test_mvm_golden(dut) -> None:
-    """MVM with replay-based golden: sequential byte pattern."""
+    """MVM with numpy golden: sequential byte pattern."""
     clock = Clock(dut.clk, 10, unit="ns")
     cocotb.start_soon(clock.start())
     await do_reset(dut)
@@ -301,7 +292,8 @@ async def test_uart_write(dut) -> None:
     cocotb.start_soon(clock.start())
     await do_reset(dut)
 
-    dut.reading_result.value = 0
+    dut.thermo_adc0.value = 0
+    dut.thermo_adc1.value = 0
     await uart_write_reg(dut, ADDR_MVM_IN[0], [0xAA, 0x55, 0x12, 0x34])
     await Timer(BIT_PERIOD_NS * 10, unit="ns")
 

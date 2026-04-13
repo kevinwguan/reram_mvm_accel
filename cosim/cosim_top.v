@@ -10,7 +10,10 @@ module cosim_top
     input wire reset_n,
     input wire i_Rx_Serial,
     output wire o_Tx_Serial,
-    input wire [5:0] reading_result,
+
+    // Thermometer-coded ADC inputs (8 comparator outputs per column)
+    input wire [7:0] thermo_adc0,
+    input wire [7:0] thermo_adc1,
 
     // Exposed for cocotb analog bridge
     output wire [3:0] WL_DAC0, WL_DAC1, WL_DAC2, WL_DAC3,
@@ -21,6 +24,19 @@ module cosim_top
     output wire RW,
     output wire RW_b,
     output wire [4:0] subset_col
+  );
+
+  // Encoder: thermometer -> 3-bit binary per column
+  wire [2:0] enc_y1, enc_y2;
+  wire [5:0] reading_result;
+
+  assign reading_result = {enc_y2, enc_y1};
+
+  encoder u_enc (
+    .i1 (thermo_adc0),
+    .y1 (enc_y1),
+    .i2 (thermo_adc1),
+    .y2 (enc_y2)
   );
 
   // Internal DFFRAM wires

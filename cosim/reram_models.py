@@ -91,6 +91,36 @@ class CrossbarModel:
 
         return (adc2 << 3) | adc1
 
+    def compute_thermometer(
+        self, wl_dacs: list[int], subset_row: int, subset_col: int
+    ) -> tuple[int, int]:
+        """Like compute(), but returns (thermo0, thermo1) as 8-bit thermometer codes.
+
+        Thermometer(N) = (1 << (N+1)) - 1 for binary code N in 0..7.
+        The Verilog priority encoder recovers N from the highest set bit.
+        """
+        rows, cols = self.G.shape
+        active = np.array([self.vwl if code != 0 else 0.0 for code in wl_dacs])
+
+        base_row = (subset_row * 8) % rows
+        col1 = (subset_col * 2) % cols
+        col2 = (subset_col * 2 + 1) % cols
+
+        current1 = 0.0
+        current2 = 0.0
+        for wl in range(8):
+            row = (base_row + wl) % rows
+            if active[wl] > 0:
+                current1 += self.G[row, col1] * active[wl]
+                current2 += self.G[row, col2] * active[wl]
+
+        adc1 = int(np.clip(current1 / self.adc_full_scale * self.adc_max, 0, self.adc_max))
+        adc2 = int(np.clip(current2 / self.adc_full_scale * self.adc_max, 0, self.adc_max))
+
+        thermo1 = (1 << (adc1 + 1)) - 1
+        thermo2 = (1 << (adc2 + 1)) - 1
+        return thermo1, thermo2
+
 
 class DAC:
     """N-bit Digital-to-Analog Converter.

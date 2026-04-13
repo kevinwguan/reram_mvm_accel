@@ -1,4 +1,3 @@
-** sch_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/2bit_bimux.sch
 
 .subckt mux_load vdd vss net
 X0 con net vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=0.5
@@ -8,10 +7,9 @@ X3 vss con net net sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=0.5
 .ends
 
 
-.subckt 5bit_bimux vdd vss pbody d0 d1 d2 d3 d4 a b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15
-+ b16 b17 b18 b19 b20 b21 b22 b23 b24 b25 b26 b27 b28 b29 b30 b31
-X1 vdd vss pbody d0 d1 d2 d3 net1 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 4bit_bimux
-X2 vdd vss pbody d0 d1 d2 d3 net2 b16 b17 b18 b19 b20 b21 b22 b23 b24 b25 b26 b27 b28 b29 b30 b31 4bit_bimux
+.subckt bimux_5bit vdd vss pbody d0 d1 d2 d3 d4 a b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16 b17 b18 b19 b20 b21 b22 b23 b24 b25 b26 b27 b28 b29 b30 b31
+X1 vdd vss pbody d0 d1 d2 d3 net1 b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 bimux_4bit
+X2 vdd vss pbody d0 d1 d2 d3 net2 b16 b17 b18 b19 b20 b21 b22 b23 b24 b25 b26 b27 b28 b29 b30 b31 bimux_4bit
 X3 vdd vss pbody d4 a net1 net2 sw_bidir
 XR0 b0 vss vss sky130_fd_pr__res_high_po_1p41 L=50 mult=1 m=1
 XR1 b1 vss vss sky130_fd_pr__res_high_po_1p41 L=50 mult=1 m=1
@@ -48,42 +46,29 @@ XR31 b31 vss vss sky130_fd_pr__res_high_po_1p41 L=50 mult=1 m=1
 
 .ends
 
-.subckt 4bit_bimux vdd vss pbody d0 d1 d2 d3 a b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15
-X1 vdd vss pbody d0 d1 d2 net1 b0 b1 b2 b3 b4 b5 b6 b7 3bit_bimux
-X2 vdd vss pbody d0 d1 d2 net2 b8 b9 b10 b11 b12 b13 b14 b15 3bit_bimux
+.subckt bimux_4bit vdd vss pbody d0 d1 d2 d3 a b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15
+X1 vdd vss pbody d0 d1 d2 net1 b0 b1 b2 b3 b4 b5 b6 b7 bimux_3bit
+X2 vdd vss pbody d0 d1 d2 net2 b8 b9 b10 b11 b12 b13 b14 b15 bimux_3bit
 X3 vdd vss pbody d3 a net1 net2 sw_bidir
 .ends
 
-.subckt 3bit_bimux vdd vss pbody d0 d1 d2 a b0 b1 b2 b3 b4 b5 b6 b7
-X1 vdd vss pbody d0 d1 net1 b0 b1 b2 b3 2bit_bimux
-X2 vdd vss pbody d0 d1 net2 b4 b5 b6 b7 2bit_bimux
+.subckt bimux_3bit vdd vss pbody d0 d1 d2 a b0 b1 b2 b3 b4 b5 b6 b7
+X1 vdd vss pbody d0 d1 net1 b0 b1 b2 b3 bimux_2bit
+X2 vdd vss pbody d0 d1 net2 b4 b5 b6 b7 bimux_2bit
 X3 vdd vss pbody d2 a net1 net2 sw_bidir
 .ends
 
-.subckt 2bit_bimux vdd vss pbody d0 d1 a b0 b1 b2 b3
+.subckt bimux_2bit vdd vss pbody d0 d1 a b0 b1 b2 b3
 X1 vdd vss pbody d0 net2 b0 b1 sw_bidir
 X2 vdd vss pbody d0 net1 b2 b3 sw_bidir
 X3 vdd vss pbody d1 a net2 net1 sw_bidir
 .ends
 
-* expanding   symbol:  /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/sw_bidir.sym # of pins=8
-** sym_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/sw_bidir.sym
-** sch_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/sw_bidir.sch
 .subckt sw_bidir  vdd vss pbody d0 a b0 b1
-*.iopin vdd
-*.iopin vss
-*.iopin pbody
-*.iopin vss
-*.iopin d0
-*.iopin a
-*.iopin b0
-*.iopin b1
 
 X3 vdd vss d0 net2 inv
 X4 vdd vss net2 net1 inv
 
-* X3 d0 vss vss pbody vdd net2 sky130_fd_sc_hd__inv_1
-* X4 net2 vss vss pbody vdd net1 sky130_fd_sc_hd__inv_1
 
 X1 pbody vss net1 net2 b1 a tm_gate
 X2 pbody vss net2 net1 b0 a tm_gate
@@ -91,48 +76,15 @@ X2 pbody vss net2 net1 b0 a tm_gate
 .ends
 
 
-* expanding   symbol:  /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/inv.sym # of pins=4
-** sym_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/inv.sym
-** sch_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/inv.sch
 .subckt inv  vdd vss in out
-*.iopin vdd
-*.iopin vss
-*.iopin in
-*.iopin out
-XM1 out in vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=1 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-+ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-+ sa=0 sb=0 sd=0 mult=1
-XM2 out in vss vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.42 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-+ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-+ sa=0 sb=0 sd=0 mult=1
+XM1 out in vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=1 nf=1
+XM2 out in vss vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.42 nf=1
 
-* XM1 out in vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1 W=2 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-* + pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-* + sa=0 sb=0 sd=0 mult=1
-* XM2 out in vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1 W=0.84 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-* + pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-* + sa=0 sb=0 sd=0 mult=1
 .ends
 
-* x1 net2 VGND VNB VPB VPWR pbody sky130_fd_sc_hd__inv_1
 
-* expanding   symbol:  /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/tm_gate.sym # of pins=6
-** sym_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/tm_gate.sym
-** sch_path: /home/97ms/uci/ip/mux/1.schemetic/2.tm_gate/tm_gate.sch
-.subckt tm_gate  pbody vss din -din io0 io1
-*.iopin pbody
-*.iopin vss
-*.iopin din
-*.iopin -din
-*.iopin io0
-*.iopin io1
-XM1 io1 -din io0 pbody sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=64 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-+ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-+ sa=0 sb=0 sd=0 mult=1
-XM2 io0 din io1 vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=64 nf=1 ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
-+ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)' nrd='0.29 / W' nrs='0.29 / W'
-+ sa=0 sb=0 sd=0 mult=1
+.subckt tm_gate  pbody vss din din_b io0 io1
+XM1 io1 din_b io0 pbody sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=64 nf=1
+XM2 io0 din io1 vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=64 nf=1
 .ends
-
-.end
 
