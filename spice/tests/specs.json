@@ -1,0 +1,173 @@
+{
+  "tb_dac_wl.sp": {
+    "v_code0": {
+      "min": -0.05, "max": 0.05,
+      "spec": "WL off state (code 0x0 = no drive)",
+      "ref": "README.md:43"
+    },
+    "v_code4": {
+      "min": 1.60, "max": 1.80,
+      "spec": "MVM read voltage on selected WL (code 0x4)",
+      "ref": "README.md:47"
+    },
+    "mono_step_min": {
+      "min": 0.05, "max": 1e9,
+      "spec": "WL DAC monotonic in active range (codes 1-8)",
+      "ref": "dacv3.sp R-string tap ordering"
+    },
+    "span_1_8": {
+      "min": 0.8, "max": 1e9,
+      "spec": "WL DAC active-range span (code 8 - code 1) >= 0.8 V",
+      "ref": "dacv3.sp R-string: must cover read/form levels"
+    }
+  },
+  "tb_dac_bl.sp": {
+    "v_code0": {
+      "min": -0.05, "max": 0.05,
+      "spec": "BL off state (code 0x0 = no drive)",
+      "ref": "top_full.sp:84 BL drive idle"
+    },
+    "v_code8": {
+      "min": 2.50, "max": 3.50,
+      "spec": "BL max code >= 2.5 V (SET/FORM programming voltage)",
+      "ref": "tb_fai_form.sp pulse height"
+    }
+  },
+  "tb_dac_sl.sp": {
+    "v_d0_low": {
+      "min": -0.05, "max": 0.05,
+      "spec": "SL low state (sense ground for read)",
+      "ref": "dac_sl idle"
+    },
+    "sl_swing": {
+      "min": 0.50, "max": 1e9,
+      "spec": "SL drive swing (high - low) >= 0.5 V",
+      "ref": "dac_sl must distinguish 0/1 control"
+    }
+  },
+  "tb_bimux_5bit.sp": {
+    "sel_err_max": {
+      "min": -1e9, "max": 0.050,
+      "spec": "Max mux selection error <= 50 mV (sub-LSB of dac_wl)",
+      "ref": "bimux voltage-mode accuracy"
+    }
+  },
+  "tb_bimux_5bit_ron.sp": {
+    "ron_max": {
+      "min": -1e9, "max": 5000,
+      "spec": "Bimux on-resistance <= 5 kOhm (< 33% voltage loss into 10 kOhm load)",
+      "ref": "bimux Ron requirement for array drive"
+    }
+  },
+  "tb_opamp.sp": {
+    "vout_at_1v0": {
+      "min": 0.95, "max": 1.05,
+      "spec": "Unity-gain follower error <= 50 mV at vinp=1.0 V",
+      "ref": "top_full.sp:88-101 opamp follower wiring"
+    },
+    "vout_at_2v0": {
+      "min": 1.95, "max": 2.05,
+      "spec": "Unity-gain follower error <= 50 mV at vinp=2.0 V",
+      "ref": "top_full.sp:88-101"
+    }
+  },
+  "tb_opamp_settle.sp": {
+    "settle_t1pct": {
+      "min": -1e9, "max": 100e-9,
+      "spec": "Opamp settling to 1% within 100 ns (MVM step time budget)",
+      "ref": "tb_fai_mvm.sp:30 step=500ns, 100ns gives 5x margin"
+    }
+  },
+  "tb_opamp_sky130.sp": {
+    "vout_at_0v6": {
+      "min": 0.55, "max": 0.65,
+      "spec": "1.8V opamp follower error <= 50 mV at vin_p=0.6 V (TIA operating point)",
+      "ref": "top_full.sp:58 XTIA0 vin2=vcm=0.6"
+    }
+  },
+  "tb_opamp_adc.sp": {
+    "trip_offset": {
+      "min": -0.030, "max": 0.030,
+      "spec": "Comparator input offset <= 30 mV (systematic offset compensated by vtop/vbot shift)",
+      "ref": "flash ADC threshold spacing with vtop=1.10 vbot=0.82 tap=35mV"
+    },
+    "out_swing": {
+      "min": 2.50, "max": 1e9,
+      "spec": "Comparator rail-to-rail output swing >= 2.5 V",
+      "ref": "encoder input threshold"
+    }
+  },
+  "tb_tia.sp": {
+    "vout1_offset": {
+      "min": -0.030, "max": 0.030,
+      "spec": "TIA output centered at vcm when vin1=vcm (offset <= 30 mV)",
+      "ref": "top_full.sp:58 TIA operating point"
+    },
+    "gain_v_per_v": {
+      "min": 6.0, "max": 1e9,
+      "spec": "TIA differential gain >= 6 V/V (resolves 8 codes with re-centered vtop=1.10 vbot=0.82)",
+      "ref": "0.28V ADC span / 8 codes = 35mV/code; 35mV/6=5.8mV input resolution"
+    },
+    "lin_at_neg_10mv": {
+      "min": 0.05, "max": 1.75,
+      "spec": "TIA output at vin1=vcm-10mV is off both rails (0.05..1.75 V)",
+      "ref": "TIA linear range check"
+    },
+    "lin_at_pos_10mv": {
+      "min": 0.05, "max": 1.75,
+      "spec": "TIA output at vin1=vcm+10mV is off both rails (0.05..1.75 V)",
+      "ref": "TIA linear range check"
+    }
+  },
+  "tb_flash_adc_3bit.sp": {
+    "out7_at_0v90": {
+      "min": 1.50, "max": 1e9,
+      "spec": "ADC lowest comparator trips above vrefl=0.82V (HIGH at vin=0.90V)",
+      "ref": "tia_adc_v7.sp:57 R8 bottom tap"
+    },
+    "out0_at_1v65": {
+      "min": 1.50, "max": 1e9,
+      "spec": "ADC highest comparator trips above vtop=1.61V (HIGH at vin=1.65V)",
+      "ref": "tia_adc_v7.sp:50 R1 top tap"
+    }
+  },
+  "tb_encoder.sp": {
+    "dec_t0": {
+      "min": -0.3, "max": 0.3,
+      "spec": "Encoder: thermometer 00000000 -> binary 0 (dec=0V)",
+      "ref": "encoder truth table"
+    },
+    "dec_t2": {
+      "min": 1.5, "max": 2.1,
+      "spec": "Encoder: thermometer 11000000 -> binary 1 (dec=1.8V)",
+      "ref": "encoder truth table (Note: offset-by-one mapping)"
+    },
+    "dec_t4": {
+      "min": 5.1, "max": 5.7,
+      "spec": "Encoder: thermometer 11110000 -> binary 3 (dec=5.4V)",
+      "ref": "encoder truth table"
+    },
+    "dec_t8": {
+      "min": 12.3, "max": 12.9,
+      "spec": "Encoder: thermometer 11111111 -> binary 7 (dec=12.6V, saturated)",
+      "ref": "encoder truth table"
+    }
+  },
+  "tb_tia_adc_chain.sp": {
+    "chain_code_span": {
+      "min": 9.0, "max": 1e9,
+      "spec": "Chain covers >= 5 distinct binary codes (span >= 9V in decoded units)",
+      "ref": "end-to-end MVM sense path dynamic range"
+    },
+    "dec_at_0v40": {
+      "min": -0.3, "max": 0.3,
+      "spec": "Chain outputs code 0 at vin1 well below vcm",
+      "ref": "MVM sense path floor"
+    },
+    "dec_at_0v80": {
+      "min": 12.3, "max": 12.9,
+      "spec": "Chain outputs code 7 at vin1 well above vcm",
+      "ref": "MVM sense path ceiling"
+    }
+  }
+}
